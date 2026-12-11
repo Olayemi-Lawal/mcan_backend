@@ -9,8 +9,8 @@ async function main() {
 
   const app = createApp();
 
-  const server = app.listen(env.PORT, () => {
-    logger.info(`Server listening on port ${env.PORT}`);
+  const server = app.listen(env.PORT, "0.0.0.0", () => {
+    logger.info(`Server listening on http://0.0.0.0:${env.PORT}`);
     if (env.SWAGGER_ENABLED) {
       logger.info(`Swagger docs available at http://localhost:${env.PORT}/api-docs`);
     }

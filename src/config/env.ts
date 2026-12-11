@@ -3,21 +3,27 @@ import { z } from "zod";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  PORT: z.coerce.number().default(5000),
+  PORT: z.coerce.number().default(3000),
 
-  DB_HOST: z.string().min(1),
+  DB_HOST: z.string().default(""),
   DB_PORT: z.coerce.number().default(3306),
-  DB_USER: z.string().min(1),
+  DB_USER: z.string().default(""),
   DB_PASSWORD: z.string().default(""),
-  DB_NAME: z.string().min(1),
+  DB_NAME: z.string().default(""),
   DB_POOL_LIMIT: z.coerce.number().default(5),
 
-  JWT_ACCESS_SECRET: z.string().min(32),
-  JWT_REFRESH_SECRET: z.string().min(32),
+  JWT_ACCESS_SECRET: z
+    .string()
+    .min(32)
+    .default("mcan-dev-access-secret-key-at-least-32-chars"),
+  JWT_REFRESH_SECRET: z
+    .string()
+    .min(32)
+    .default("mcan-dev-refresh-secret-key-at-least-32-chars"),
   JWT_ACCESS_EXPIRY: z.string().default("15m"),
   JWT_REFRESH_EXPIRY: z.string().default("7d"),
 
-  FRONTEND_URL: z.string().url(),
+  FRONTEND_URL: z.string().url().default("http://localhost:3000"),
   CORS_EXTRA_ORIGINS: z.string().default("https://sw-mcan-staging.vercel.app"),
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
