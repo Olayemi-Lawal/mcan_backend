@@ -10,6 +10,10 @@ export const transporter = nodemailer.createTransport({
 });
 
 export async function sendMail(to: string, subject: string, html: string) {
+  if (!env.SMTP_HOST) {
+    logger.debug({ to, subject }, "SMTP not configured — skipping email send");
+    return;
+  }
   try {
     await transporter.sendMail({ from: env.EMAIL_FROM, to, subject, html });
   } catch (err) {

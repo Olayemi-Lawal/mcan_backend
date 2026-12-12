@@ -27,6 +27,9 @@ const mockPool = {
   getConnection: async () => ({
     query: mockQuery,
     execute: mockQuery,
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
     release: () => {},
   }),
   end: async () => {},
@@ -55,6 +58,27 @@ export const pool: mysql.Pool = {
     (useMock || !realPool ? mockPool : realPool).getConnection(),
   end: () => (realPool ? realPool.end() : Promise.resolve()),
 } as unknown as mysql.Pool;
+
+export async function withTransaction<T>(
+  fn: (conn: mysql.PoolConnection) => Promise<T>
+): Promise<T> {
+  const conn = await pool.getConnection();
+  await conn.beginTransaction();
+  try {
+    const result = await fn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch (rollbackErr) {
+      logger.error({ err: rollbackErr }, "Transaction rollback failed");
+    }
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
 
 export async function pingDb(): Promise<void> {
   if (!realPool || useMock) {

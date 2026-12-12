@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalStateCodeSchema, stateCodeSchema } from "../../utils/stateCode";
 
 export const memberIdParamSchema = z.object({
   id: z.string().min(1),
@@ -14,6 +15,7 @@ export const listMembersQuerySchema = z.object({
   membershipType: z.enum(["full", "associate", "student", "corporate"]).optional(),
   state: z.string().optional(),
   chapter: z.string().optional(),
+  stateCode: z.string().trim().toUpperCase().optional(),
   digitalIdStatus: z.enum(["none", "pending", "approved", "rejected", "revoked"]).optional(),
 });
 
@@ -24,9 +26,11 @@ export const updateMemberSelfSchema = z.object({
   occupation: z.string().optional(),
   state: z.string().optional(),
   chapter: z.string().optional(),
+  stateCode: optionalStateCodeSchema,
 });
 
 export const updateMemberAdminSchema = updateMemberSelfSchema.extend({
+  stateCode: z.union([stateCodeSchema, z.null()]).optional(),
   status: z.enum(["active", "pending", "suspended", "deactivated"]).optional(),
   membershipType: z.enum(["full", "associate", "student", "corporate"]).optional(),
   role: z.enum(["member", "admin", "superadmin"]).optional(),

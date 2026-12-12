@@ -3,10 +3,8 @@ import { sendSuccess } from "../../utils/ApiResponse";
 import { ApiError } from "../../utils/ApiError";
 import * as membersService from "./members.service";
 
-function isSelfOrAdmin(req: Request, identifier: string) {
-  if (!req.user) return false;
-  if (req.user.role === "admin" || req.user.role === "superadmin") return true;
-  return String(req.user.id) === identifier;
+function isAdminRole(req: Request) {
+  return req.user?.role === "admin" || req.user?.role === "superadmin";
 }
 
 export async function list(req: Request, res: Response) {
@@ -16,29 +14,35 @@ export async function list(req: Request, res: Response) {
 
 export async function getById(req: Request, res: Response) {
   const identifier = String(req.params.id);
-  const isAdmin = req.user?.role === "admin" || req.user?.role === "superadmin";
+  const member = await membersService.getMemberByIdentifier(identifier);
 
-  if (!isAdmin) {
-    const member = await membersService.getMemberByIdentifier(identifier);
-    if (String(member.id) !== String(req.user!.id) && member.memberId !== identifier) {
-      throw ApiError.forbidden("You may only view your own profile");
-    }
-    return sendSuccess(res, 200, "Member retrieved", { member });
+  if (!isAdminRole(req) && member.id !== req.user!.id) {
+    throw ApiError.forbidden("You may only view your own profile");
   }
 
-  const member = await membersService.getMemberByIdentifier(identifier);
   sendSuccess(res, 200, "Member retrieved", { member });
 }
 
 export async function update(req: Request, res: Response) {
   const identifier = String(req.params.id);
-  const isAdmin = req.user!.role === "admin" || req.user!.role === "superadmin";
+  const isAdmin = isAdminRole(req);
+  const target = await membersService.getMemberByIdentifier(identifier);
 
-  if (!isSelfOrAdmin(req, identifier)) {
+  if (!isAdmin && target.id !== req.user!.id) {
     throw ApiError.forbidden("You may only update your own profile");
   }
 
-  const member = await membersService.updateMember(identifier, req.body, isAdmin);
+  if (
+    !isAdmin &&
+    (req.body.status !== undefined ||
+      req.body.membershipType !== undefined ||
+      req.body.role !== undefined ||
+      req.body.stateCode === null)
+  ) {
+    throw ApiError.forbidden("Only administrators can modify status, membershipType, role, or clear stateCode");
+  }
+
+  const member = await membersService.updateMember(String(target.id), req.body, isAdmin);
   sendSuccess(res, 200, "Profile updated successfully", { member });
 }
 
@@ -53,13 +57,15 @@ export async function updateStatus(req: Request, res: Response) {
 
 export async function updatePhoto(req: Request, res: Response) {
   const identifier = String(req.params.id);
-  if (!isSelfOrAdmin(req, identifier)) {
+  const target = await membersService.getMemberByIdentifier(identifier);
+
+  if (!isAdminRole(req) && target.id !== req.user!.id) {
     throw ApiError.forbidden("You may only update your own photo");
   }
   const file = req.file as Express.Multer.File & { path: string };
   if (!file) throw ApiError.badRequest("No photo provided");
 
-  const profilePhoto = await membersService.updateMemberPhoto(identifier, file.path);
+  const profilePhoto = await membersService.updateMemberPhoto(String(target.id), file.path);
   sendSuccess(res, 200, "Profile photo updated", { profilePhoto });
 }
 

@@ -52,6 +52,9 @@ membersRouter.use(authGuard);
  *         name: chapter
  *         schema: { type: string }
  *       - in: query
+ *         name: stateCode
+ *         schema: { type: string }
+ *       - in: query
  *         name: digitalIdStatus
  *         schema: { type: string, enum: [none, pending, approved, rejected, revoked] }
  *     responses:
@@ -114,6 +117,7 @@ membersRouter.get(
  *               occupation: { type: string }
  *               state: { type: string }
  *               chapter: { type: string }
+ *               stateCode: { type: string, example: "LA/24A/1234", description: "NYSC State Code (null to clear, admin only)" }
  *               status: { type: string, enum: [active, pending, suspended, deactivated], description: "Admin only" }
  *               membershipType: { type: string, enum: [full, associate, student, corporate], description: "Admin only" }
  *               role: { type: string, enum: [member, admin, superadmin], description: "Admin only" }

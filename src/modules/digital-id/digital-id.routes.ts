@@ -1,11 +1,11 @@
-import { Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import { asyncHandler } from "../../middleware/asyncHandler";
 import { authGuard, roleGuard } from "../../middleware/authGuard";
 import { validate } from "../../middleware/validate";
+import { uploadPassportMemory } from "../../middleware/upload";
 import {
   digitalIdParamSchema,
   listDigitalIdsQuerySchema,
-  requestDigitalIdSchema,
   approveDigitalIdSchema,
   rejectDigitalIdSchema,
   revokeDigitalIdSchema,
@@ -16,34 +16,61 @@ export const digitalIdRouter = Router();
 
 digitalIdRouter.use(authGuard);
 
+function optionalMultipartDigitalId(req: Request, res: Response, next: NextFunction) {
+  if (req.is("multipart/form-data")) {
+    return uploadPassportMemory.fields([
+      { name: "passportPhoto", maxCount: 1 },
+      { name: "file", maxCount: 1 },
+      { name: "signature", maxCount: 1 },
+    ])(req, res, next);
+  }
+  return next();
+}
+
 /**
  * @openapi
  * /digital-id/request:
  *   post:
  *     tags: [Digital ID]
- *     summary: Submit a request for a digital ID card (member's own account must be active)
+ *     summary: Submit Digital ID info and immediately generate a pending preview card (JSON or multipart)
  *     requestBody:
- *       required: true
+ *       required: false
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [passportPhoto]
  *             properties:
  *               passportPhoto: { type: string, format: uri }
  *               signature: { type: string, format: uri }
+ *               stateCode: { type: string, example: "LA/24A/1234" }
+ *               phone: { type: string }
+ *               state: { type: string }
+ *               chapter: { type: string }
+ *               additionalNote: { type: string }
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               passportPhoto: { type: string, format: binary }
+ *               signature: { type: string, format: binary }
+ *               stateCode: { type: string }
+ *               phone: { type: string }
+ *               state: { type: string }
+ *               chapter: { type: string }
  *               additionalNote: { type: string }
  *     responses:
  *       201:
- *         description: Digital ID request submitted successfully
+ *         description: Digital ID preview generated and submitted for approval
  *       403:
  *         description: Member account is not active
  *       409:
  *         description: Member already has a pending or active digital ID
+ *       422:
+ *         description: Required Digital ID fields missing or invalid
  */
 digitalIdRouter.post(
   "/request",
-  validate({ body: requestDigitalIdSchema }),
+  optionalMultipartDigitalId,
   asyncHandler(digitalIdController.request)
 );
 
@@ -52,7 +79,7 @@ digitalIdRouter.post(
  * /digital-id/my-id:
  *   get:
  *     tags: [Digital ID]
- *     summary: Get the authenticated member's own digital ID request and status
+ *     summary: Get the authenticated member's own digital ID request, preview/official URLs, and status
  *     responses:
  *       200:
  *         description: Digital ID retrieved
@@ -80,7 +107,7 @@ digitalIdRouter.get("/my-id", asyncHandler(digitalIdController.getMyId));
  *       - in: query
  *         name: search
  *         schema: { type: string }
- *         description: Search by memberId or name
+ *         description: Search by memberId, stateCode, or name
  *     responses:
  *       200:
  *         description: Digital ID requests retrieved
@@ -119,7 +146,7 @@ digitalIdRouter.get(
  * /digital-id/{id}/approve:
  *   patch:
  *     tags: [Digital ID]
- *     summary: Approve a pending request — generates card PNG + PDF and emails the member (admin only)
+ *     summary: Approve a pending request — generates official card PNG + PDF and emails the member (admin only)
  *     parameters:
  *       - in: path
  *         name: id
@@ -134,7 +161,7 @@ digitalIdRouter.get(
  *               note: { type: string }
  *     responses:
  *       200:
- *         description: Digital ID approved and card generated successfully
+ *         description: Digital ID approved and official card generated successfully
  *       400:
  *         description: Request is not in pending status
  */
@@ -180,10 +207,56 @@ digitalIdRouter.patch(
 
 /**
  * @openapi
+ * /digital-id/{id}/preview/image:
+ *   get:
+ *     tags: [Digital ID]
+ *     summary: Get a time-limited signed download URL for the card PNG preview (pending or approved)
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Preview download link generated
+ *       400:
+ *         description: Rejected or revoked digital ID cannot be previewed
+ *       403:
+ *         description: Not your own digital ID
+ */
+digitalIdRouter.get(
+  "/:id/preview/image",
+  validate({ params: digitalIdParamSchema }),
+  asyncHandler(digitalIdController.previewImage)
+);
+
+/**
+ * @openapi
+ * /digital-id/{id}/preview/pdf:
+ *   get:
+ *     tags: [Digital ID]
+ *     summary: Get a time-limited signed download URL for the card PDF preview (pending or approved)
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Preview download link generated
+ */
+digitalIdRouter.get(
+  "/:id/preview/pdf",
+  validate({ params: digitalIdParamSchema }),
+  asyncHandler(digitalIdController.previewPdf)
+);
+
+/**
+ * @openapi
  * /digital-id/{id}/download/image:
  *   get:
  *     tags: [Digital ID]
- *     summary: Get a time-limited signed download URL for the card PNG (own card, or admin for any)
+ *     summary: Get a time-limited signed download URL for the official approved card PNG (own card, or admin for any)
  *     parameters:
  *       - in: path
  *         name: id
@@ -208,7 +281,7 @@ digitalIdRouter.get(
  * /digital-id/{id}/download/pdf:
  *   get:
  *     tags: [Digital ID]
- *     summary: Get a time-limited signed download URL for the card PDF (own card, or admin for any)
+ *     summary: Get a time-limited signed download URL for the official approved card PDF (own card, or admin for any)
  *     parameters:
  *       - in: path
  *         name: id

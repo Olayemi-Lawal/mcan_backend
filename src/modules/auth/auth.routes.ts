@@ -39,6 +39,7 @@ export const authRouter = Router();
  *               confirmPassword: { type: string, format: password }
  *               state: { type: string, example: Lagos }
  *               chapter: { type: string, example: Lagos Island }
+ *               stateCode: { type: string, example: "LA/24A/1234", description: "Optional NYSC State Code" }
  *               occupation: { type: string, example: Engineer }
  *               membershipType: { type: string, enum: [full, associate, student, corporate] }
  *     responses:

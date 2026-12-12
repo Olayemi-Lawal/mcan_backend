@@ -41,7 +41,14 @@ async function main() {
     const statements = sql
       .split(";")
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter((s) =>
+        s
+          .split("\n")
+          .some((line) => {
+            const trimmed = line.trim();
+            return trimmed.length > 0 && !trimmed.startsWith("--");
+          })
+      );
 
     for (const statement of statements) {
       await pool.query(statement);

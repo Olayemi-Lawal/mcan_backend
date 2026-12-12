@@ -1,0 +1,18 @@
+ALTER TABLE gallery_items
+  ADD COLUMN description TEXT NULL AFTER caption,
+  ADD COLUMN category ENUM('general','news','events','programs','activities','announcements','other') NOT NULL DEFAULT 'general' AFTER description,
+  ADD COLUMN news_id INT UNSIGNED NULL AFTER category,
+  ADD COLUMN event_id INT UNSIGNED NULL AFTER news_id,
+  ADD COLUMN uploaded_by INT UNSIGNED NULL AFTER public_id,
+  ADD COLUMN mime_type VARCHAR(100) NULL AFTER uploaded_by,
+  ADD COLUMN file_size INT UNSIGNED NULL AFTER mime_type,
+  ADD COLUMN width INT UNSIGNED NULL AFTER file_size,
+  ADD COLUMN height INT UNSIGNED NULL AFTER width,
+  ADD COLUMN is_public TINYINT(1) NOT NULL DEFAULT 1 AFTER sort_order,
+  ADD INDEX idx_gallery_category (category),
+  ADD INDEX idx_gallery_public_order (is_public, sort_order, id),
+  ADD INDEX idx_gallery_news (news_id),
+  ADD INDEX idx_gallery_event (event_id),
+  ADD CONSTRAINT fk_gallery_news FOREIGN KEY (news_id) REFERENCES news(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_gallery_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_gallery_uploader FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL;

@@ -17,6 +17,7 @@ interface UserRow extends RowDataPacket {
   phone: string;
   role: "member" | "admin" | "superadmin";
   member_id: string | null;
+  state_code: string | null;
   membership_type: string | null;
   status: "active" | "pending" | "suspended" | "deactivated";
   state: string | null;
@@ -56,6 +57,7 @@ function toPublicUser(user: UserRow) {
     phone: user.phone,
     role: user.role,
     memberId: user.member_id,
+    stateCode: user.state_code ?? null,
     membershipType: user.membership_type,
     status: user.status,
     state: user.state,
@@ -76,6 +78,7 @@ export async function registerUser(input: {
   password: string;
   state: string;
   chapter: string;
+  stateCode?: string;
   occupation?: string;
   membershipType: "full" | "associate" | "student" | "corporate";
 }) {
@@ -84,6 +87,16 @@ export async function registerUser(input: {
   ]);
   if (existing.length > 0) throw ApiError.conflict("Email already registered");
 
+  if (input.stateCode) {
+    const [existingCode] = await pool.query<UserRow[]>(
+      "SELECT id FROM users WHERE state_code = ?",
+      [input.stateCode]
+    );
+    if (existingCode.length > 0) {
+      throw ApiError.conflict("NYSC State Code is already registered");
+    }
+  }
+
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
   const memberId = await generateMemberId();
 
@@ -91,26 +104,39 @@ export async function registerUser(input: {
   const verificationTokenHash = hashToken(verificationToken);
   const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-  const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO users
-      (first_name, last_name, email, phone, password_hash, role, member_id, membership_type, status,
-       state, chapter, occupation, email_verification_token, email_verification_expires_at)
-     VALUES (?, ?, ?, ?, ?, 'member', ?, ?, 'pending', ?, ?, ?, ?, ?)`,
-    [
-      input.firstName,
-      input.lastName,
-      input.email,
-      input.phone,
-      passwordHash,
-      memberId,
-      input.membershipType,
-      input.state,
-      input.chapter,
-      input.occupation ?? null,
-      verificationTokenHash,
-      verificationExpiry,
-    ]
-  );
+  let result: ResultSetHeader;
+  try {
+    [result] = await pool.query<ResultSetHeader>(
+      `INSERT INTO users
+        (first_name, last_name, email, phone, password_hash, role, member_id, state_code, membership_type, status,
+         state, chapter, occupation, email_verification_token, email_verification_expires_at)
+       VALUES (?, ?, ?, ?, ?, 'member', ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+      [
+        input.firstName,
+        input.lastName,
+        input.email,
+        input.phone,
+        passwordHash,
+        memberId,
+        input.stateCode ?? null,
+        input.membershipType,
+        input.state,
+        input.chapter,
+        input.occupation ?? null,
+        verificationTokenHash,
+        verificationExpiry,
+      ]
+    );
+  } catch (err) {
+    const mysqlErr = err as { code?: string; errno?: number; message?: string };
+    if (mysqlErr?.code === "ER_DUP_ENTRY" || mysqlErr?.errno === 1062) {
+      if (mysqlErr.message?.includes("state_code")) {
+        throw ApiError.conflict("NYSC State Code is already registered");
+      }
+      throw ApiError.conflict("Email or identifier already registered");
+    }
+    throw err;
+  }
 
   const verifyLink = `${env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
   await sendMail(
@@ -128,6 +154,7 @@ export async function registerUser(input: {
     email: input.email,
     role: "member",
     memberId,
+    stateCode: input.stateCode ?? null,
     membershipType: input.membershipType,
     status: "pending",
     createdAt: new Date().toISOString(),

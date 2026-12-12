@@ -1,4 +1,17 @@
 import { z } from "zod";
+import { optionalStateCodeSchema } from "../../utils/stateCode";
+import { isSafeMediaUrl } from "../../utils/safeUrl";
+
+const safeOptionalUrlSchema = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z
+    .string()
+    .url()
+    .refine((u) => isSafeMediaUrl(u), {
+      message: "URL must be a public HTTP/HTTPS media URL",
+    })
+    .optional()
+);
 
 export const digitalIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
@@ -12,9 +25,13 @@ export const listDigitalIdsQuerySchema = z.object({
 });
 
 export const requestDigitalIdSchema = z.object({
-  passportPhoto: z.string().url(),
-  signature: z.string().url().optional(),
-  additionalNote: z.string().max(500).optional(),
+  passportPhoto: safeOptionalUrlSchema,
+  signature: safeOptionalUrlSchema,
+  stateCode: optionalStateCodeSchema,
+  phone: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().min(7).max(30).optional()),
+  state: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().min(1).max(100).optional()),
+  chapter: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().min(1).max(150).optional()),
+  additionalNote: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(500).optional()),
 });
 
 export const approveDigitalIdSchema = z.object({

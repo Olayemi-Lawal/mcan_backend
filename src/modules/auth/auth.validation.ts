@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalStateCodeSchema } from "../../utils/stateCode";
 
 const passwordSchema = z
   .string()
@@ -19,6 +20,7 @@ export const registerSchema = z
     confirmPassword: z.string(),
     state: z.string().min(1),
     chapter: z.string().min(1),
+    stateCode: optionalStateCodeSchema,
     occupation: z.string().min(1).optional(),
     membershipType: z.enum(["full", "associate", "student", "corporate"]),
   })

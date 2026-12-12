@@ -5,6 +5,7 @@ import { slugify } from "../../utils/slugify";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { z } from "zod";
 import { createEventSchema } from "./events.validation";
+import { listGalleryForEventId } from "../gallery/gallery.service";
 
 type EventInput = z.infer<typeof createEventSchema>;
 type EventLocation = NonNullable<EventInput["location"]>;
@@ -24,7 +25,10 @@ interface ListFilters {
   publicOnly: boolean;
 }
 
-function toEventSummary(row: RowDataPacket) {
+function toEventSummary(
+  row: RowDataPacket,
+  gallery?: Awaited<ReturnType<typeof listGalleryForEventId>>
+) {
   return {
     id: row.id,
     title: row.title,
@@ -49,6 +53,7 @@ function toEventSummary(row: RowDataPacket) {
     organizerContact: row.organizer_contact,
     status: row.status,
     cancellationReason: row.cancellation_reason,
+    ...(gallery !== undefined ? { gallery } : {}),
     createdAt: row.created_at,
   };
 }
@@ -96,7 +101,7 @@ export async function listEvents(filters: ListFilters) {
   );
 
   return {
-    items: rows.map(toEventSummary),
+    items: rows.map((r) => toEventSummary(r)),
     meta: paginationMeta(countRows[0].total, filters.page, filters.limit),
   };
 }
@@ -112,7 +117,8 @@ export async function getEventBySlug(slug: string, publicOnly: boolean) {
   );
   const item = rows[0];
   if (!item) throw ApiError.notFound("Event not found");
-  return toEventSummary(item);
+  const gallery = await listGalleryForEventId(item.id);
+  return toEventSummary(item, gallery);
 }
 
 async function getRawById(id: number) {

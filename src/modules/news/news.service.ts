@@ -5,6 +5,7 @@ import { slugify } from "../../utils/slugify";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 import { z } from "zod";
 import { createNewsSchema } from "./news.validation";
+import { listGalleryForNewsId } from "../gallery/gallery.service";
 
 type NewsInput = z.infer<typeof createNewsSchema>;
 
@@ -35,7 +36,10 @@ function toArticleSummary(row: RowDataPacket) {
   };
 }
 
-function toArticleDetail(row: RowDataPacket) {
+function toArticleDetail(
+  row: RowDataPacket,
+  gallery: Awaited<ReturnType<typeof listGalleryForNewsId>> = []
+) {
   return {
     id: row.id,
     title: row.title,
@@ -50,6 +54,7 @@ function toArticleDetail(row: RowDataPacket) {
     publishedAt: row.published_at,
     featured: !!row.featured,
     readTime: row.read_time,
+    gallery,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -123,7 +128,8 @@ export async function getNewsBySlug(slug: string, publicOnly: boolean) {
   );
   const item = rows[0];
   if (!item) throw ApiError.notFound("Article with that slug does not exist or is unpublished");
-  return toArticleDetail(item);
+  const gallery = await listGalleryForNewsId(item.id);
+  return toArticleDetail(item, gallery);
 }
 
 async function getRawById(id: number) {

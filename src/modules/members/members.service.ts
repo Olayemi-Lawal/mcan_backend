@@ -4,7 +4,7 @@ import { paginationMeta } from "../../utils/pagination";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
 
 const SELECT_COLUMNS = `
-  id, first_name, last_name, email, phone, role, member_id, membership_type, status,
+  id, first_name, last_name, email, phone, role, member_id, state_code, membership_type, status,
   state, chapter, occupation, profile_photo, digital_id_status, created_at, updated_at
 `;
 
@@ -18,6 +18,7 @@ interface ListFilters {
   membershipType?: string;
   state?: string;
   chapter?: string;
+  stateCode?: string;
   digitalIdStatus?: string;
 }
 
@@ -36,6 +37,7 @@ function toMember(row: RowDataPacket) {
     phone: row.phone,
     role: row.role,
     memberId: row.member_id,
+    stateCode: row.state_code ?? null,
     membershipType: row.membership_type,
     status: row.status,
     state: row.state,
@@ -54,10 +56,10 @@ export async function listMembers(filters: ListFilters) {
 
   if (filters.search) {
     conditions.push(
-      "(first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR member_id LIKE ?)"
+      "(first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR member_id LIKE ? OR state_code LIKE ?)"
     );
     const like = `%${filters.search}%`;
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like);
   }
   if (filters.status) {
     conditions.push("status = ?");
@@ -74,6 +76,10 @@ export async function listMembers(filters: ListFilters) {
   if (filters.chapter) {
     conditions.push("chapter = ?");
     params.push(filters.chapter);
+  }
+  if (filters.stateCode) {
+    conditions.push("state_code = ?");
+    params.push(filters.stateCode);
   }
   if (filters.digitalIdStatus) {
     conditions.push("digital_id_status = ?");
@@ -123,6 +129,16 @@ export async function updateMember(
 ) {
   const existing = await findByIdOrMemberId(identifier);
 
+  if (typeof input.stateCode === "string" && input.stateCode.length > 0) {
+    const [dup] = await pool.query<RowDataPacket[]>(
+      "SELECT id FROM users WHERE state_code = ? AND id <> ?",
+      [input.stateCode, existing.id]
+    );
+    if (dup.length > 0) {
+      throw ApiError.conflict("This NYSC State Code is already assigned to another member");
+    }
+  }
+
   const fieldMap: Record<string, unknown> = {
     first_name: input.firstName,
     last_name: input.lastName,
@@ -131,6 +147,13 @@ export async function updateMember(
     state: input.state,
     chapter: input.chapter,
   };
+
+  if (input.stateCode !== undefined) {
+    if (input.stateCode === null && !isAdmin) {
+      throw ApiError.forbidden("Only administrators can clear an assigned NYSC State Code");
+    }
+    fieldMap.state_code = input.stateCode;
+  }
 
   if (isAdmin) {
     fieldMap.status = input.status;
@@ -142,7 +165,18 @@ export async function updateMember(
   if (entries.length > 0) {
     const setClause = entries.map(([key]) => `${key} = ?`).join(", ");
     const values = entries.map(([, v]) => v);
-    await pool.query(`UPDATE users SET ${setClause} WHERE id = ?`, [...values, existing.id]);
+    try {
+      await pool.query(`UPDATE users SET ${setClause} WHERE id = ?`, [...values, existing.id]);
+    } catch (err) {
+      const mysqlErr = err as { code?: string; errno?: number; message?: string };
+      if (mysqlErr?.code === "ER_DUP_ENTRY" || mysqlErr?.errno === 1062) {
+        if (mysqlErr.message?.includes("state_code")) {
+          throw ApiError.conflict("This NYSC State Code is already assigned to another member");
+        }
+        throw ApiError.conflict("Duplicate value conflicts with an existing member record");
+      }
+      throw err;
+    }
   }
 
   return getMemberByIdentifier(String(existing.id));
